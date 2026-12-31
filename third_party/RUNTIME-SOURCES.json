@@ -1,0 +1,128 @@
+{
+  "sources": [
+    {
+      "name": "ruffle",
+      "url": "https://github.com/ruffle-rs/ruffle",
+      "ref": "v0.8.0",
+      "commit": "cd4cb8f45f144d5a9209f496ee09b60ad136b5b3",
+      "path": "ruffle/upstream",
+      "files": 2304
+    },
+    {
+      "name": "api-report",
+      "url": "https://github.com/ruffle-rs/api-report",
+      "ref": "5d9eab96fa1db90944e51450113c532505e52bd6",
+      "commit": "5d9eab96fa1db90944e51450113c532505e52bd6",
+      "path": "ruffle/git-dependencies/api-report",
+      "files": 9
+    },
+    {
+      "name": "h263-rs",
+      "url": "https://github.com/ruffle-rs/h263-rs",
+      "ref": "8215bc7a716f0aa7e0a9bbe97af76c97ac0bfb82",
+      "commit": "8215bc7a716f0aa7e0a9bbe97af76c97ac0bfb82",
+      "path": "ruffle/git-dependencies/h263-rs",
+      "files": 31
+    },
+    {
+      "name": "jpegxr",
+      "url": "https://github.com/ruffle-rs/jpegxr",
+      "ref": "86cc1749d493288f53d7290ac3eb7082c475b5d9",
+      "commit": "86cc1749d493288f53d7290ac3eb7082c475b5d9",
+      "path": "ruffle/git-dependencies/jpegxr",
+      "files": 79
+    },
+    {
+      "name": "nellymoser",
+      "url": "https://github.com/ruffle-rs/nellymoser",
+      "ref": "073eb48d907201f46dea0c8feb4e8d9a1d92208c",
+      "commit": "073eb48d907201f46dea0c8feb4e8d9a1d92208c",
+      "path": "ruffle/git-dependencies/nellymoser",
+      "files": 4
+    },
+    {
+      "name": "nihav-vp6",
+      "url": "https://github.com/ruffle-rs/nihav-vp6",
+      "ref": "12d0bdf10a85641dc2de3d6900c747894431ed77",
+      "commit": "12d0bdf10a85641dc2de3d6900c747894431ed77",
+      "path": "ruffle/git-dependencies/nihav-vp6",
+      "files": 20
+    },
+    {
+      "name": "regras3",
+      "url": "https://github.com/ruffle-rs/regras3",
+      "ref": "6d48179d6bd448f2cc66b76352c9f048dde968d1",
+      "commit": "6d48179d6bd448f2cc66b76352c9f048dde968d1",
+      "path": "ruffle/git-dependencies/regras3",
+      "files": 43
+    },
+    {
+      "name": "rust-flash-lso",
+      "url": "https://github.com/ruffle-rs/rust-flash-lso",
+      "ref": "11a0836a52c4aacbca96d8299bffd12f9715eec2",
+      "commit": "11a0836a52c4aacbca96d8299bffd12f9715eec2",
+      "path": "ruffle/git-dependencies/rust-flash-lso",
+      "files": 82
+    },
+    {
+      "name": "renpy",
+      "url": "https://github.com/renpy/renpy",
+      "ref": "8.6.2.26112614",
+      "commit": "b31387f3cdc2f642d65e4ecedbea2f47587d90cc",
+      "path": "renpy/upstream",
+      "files": 486
+    },
+    {
+      "name": "pyobjc-core",
+      "version": "10.3.2",
+      "url": "https://files.pythonhosted.org/packages/5d/07/2b3d63c0349fe4cf34d787a52a22faa156225808db2d1531fe58fabd779d/pyobjc_core-10.3.2.tar.gz",
+      "archive_sha256": "dbf1475d864ce594288ce03e94e3a98dc7f0e4639971eb1e312bdf6661c21e0e",
+      "path": "pyobjc/pyobjc-core",
+      "files": 321
+    },
+    {
+      "name": "pyobjc-framework-cocoa",
+      "version": "10.3.2",
+      "url": "https://files.pythonhosted.org/packages/39/41/4f09a5e9a6769b4dafb293ea597ed693cc0def0e07867ad0a42664f530b6/pyobjc_framework_cocoa-10.3.2.tar.gz",
+      "archive_sha256": "673968e5435845bef969bfe374f31a1a6dc660c98608d2b84d5cae6eafa5c39d",
+      "path": "pyobjc/pyobjc-framework-cocoa",
+      "files": 104
+    },
+    {
+      "name": "pyobjc-framework-webkit",
+      "version": "10.3.2",
+      "url": "https://files.pythonhosted.org/packages/ef/98/89187c121e130e11ce6c7ed86a2de10cb6d6c8994eb77ab2b81a060d1916/pyobjc_framework_webkit-10.3.2.tar.gz",
+      "archive_sha256": "b60d097a87867c252286855158cc35d991e2273f162f40f8e38e95153894bbbf",
+      "path": "pyobjc/pyobjc-framework-webkit",
+      "files": 48
+    },
+    {
+      "name": "pyjnius",
+      "version": "1.7.0",
+      "url": "https://github.com/renpy/renpy-build/blob/e81edff3e5260a3bd505178126d1cc48aa4655f4/source/pyjnius-1.7.0.tar.gz",
+      "archive_sha256": "9f81708484b0a84ead3eb0ba84e53ac579e4c43ca10c746f9898a9f3dd50f54d",
+      "build_recipe": "https://github.com/renpy/renpy-build/blob/e81edff3e5260a3bd505178126d1cc48aa4655f4/tasks/pyjnius.py",
+      "path": "pyjnius/upstream",
+      "files": 28
+    },
+    {
+      "name": "pyobjus",
+      "commit": "b61d65fdc620dbe19892d2419b77340341e76084",
+      "url": "https://codeload.github.com/kivy/pyobjus/tar.gz/b61d65fdc620dbe19892d2419b77340341e76084",
+      "archive_sha256": "2df699596ca747432965840c879d234dde25bcb4799f04511eba3c693c23d7d5",
+      "build_recipe": "https://github.com/renpy/renpy-build/blob/e81edff3e5260a3bd505178126d1cc48aa4655f4/tasks/pyobjus.py",
+      "path": "pyobjus/upstream",
+      "relocated_directories": {
+        "objc_classes/aux": "objc_classes/auxiliary"
+      },
+      "files": 23
+    }
+  ],
+  "excluded": [
+    "SDK modifications, upstream manuals, sample media and compiled binaries",
+    "Ruffle build resources such as asc.jar and embedded fonts or artwork",
+    "Package-manager dependencies from crates.io and npm",
+    "Ren'Py platform libraries and runtime assets",
+    "Microsoft Edge WebView2 and system browser or OS frameworks"
+  ]
+}

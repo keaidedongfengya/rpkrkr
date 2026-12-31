@@ -1,0 +1,15 @@
+[package]
+name = "lso-to-json"
+version = "0.1.0"
+authors = ["CUB3D <callumthom11@gmail.com>"]
+edition = "2024"
+repository = "https://github.com/ruffle-rs/rust-flash-lso"
+license = "MIT"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+flash-lso = { path = "../flash-lso", features = ["serde", "flex"] }
+env_logger = "=0.11.11"
+clap = "=4.6.7"
+serde_json = "=1.0.154"
