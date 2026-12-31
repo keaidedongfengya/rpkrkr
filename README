@@ -1,0 +1,29 @@
+rpkrkr 0.5
+==========
+
+rpkrkr is a compatibility layer for running KiriKiri games in Ren’Py.
+It provides a TJS interpreter, KAG support, and compatibility
+implementations for plugins and platform APIs.
+
+This repository contains the compatibility layer source and its
+bundled dependencies. To import and run a game or create a KRKRZ
+project, download the ready-to-use SDK from its Releases page.
+
+https://github.com/keaidedongfengya/renpy-sdk-rpkrkr/releases
+
+Repository layout
+-----------------
+
+  rpkrkr/      Python runtime, TJS and KAG support, and plugin implementations
+  project/     Ren’Py integration scripts and runtime setup
+  native/      Platform integration code for Android, iOS, Windows, and Web
+  tools/       C source files and scripts for building native components
+  third_party/ Bundled dependencies and upstream source archives, including Ruffle
+
+To work on a native component, use the corresponding build script
+in tools/ and the toolchain for the target platform. The integrated
+SDK is available in the separate SDK repository linked above.
+
+MANIFEST.sha256 records the checksums of the files in the original
+0.5 source package. Third-party components retain their own licenses
+and notices in third_party/.
