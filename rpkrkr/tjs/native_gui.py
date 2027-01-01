@@ -15,7 +15,8 @@ import time
 import wave
 from collections import OrderedDict, deque
 from contextlib import contextmanager
-from functools import lru_cache
+from dataclasses import replace
+from functools import cached_property, lru_cache
 from itertools import count
 from threading import Event
 from weakref import WeakKeyDictionary, WeakSet, WeakValueDictionary, ref
@@ -29,6 +30,7 @@ from .bitmap_layer_tree import (active_layer_cursor, bitmap_layer_tree, make_bit
 from .compressed_pcm import CompressedPCM, open_compressed_pcm
 from .geometry import layer_clip, make_rect_class
 from .constants import KRKRZ_CONSTANTS
+from .host_fonts import FONT_SUFFIXES, HostFonts, font_key
 from .image_header import read_bitmap_metadata, read_image_header
 from .layer_composite import complete_bitmap, has_special_blend
 from .layer_pixels import (BLEND_MODES, LayerPixels, bitmap_pitch, blend_bitmap_pixel, blur_alpha_mask, clear_rgb_key,
@@ -2515,41 +2517,78 @@ class RenpyGuiBackend(GuiBackend):
             options = self.plugin_font_faces.get(family.strip().casefold())
             if options:
                 return options[-1], False
-        if name and (face_is_file_name or name.lower().endswith((".ttf", ".otf", ".ttc", ".otc"))):
+        if name and (face_is_file_name or name.lower().endswith(FONT_SUFFIXES)):
             storage = getattr(self, "storage", None)
             path = storage.asset_path(name, include_game_files=True) if storage is not None else None
             if path:
                 return path, False
             if renpy.loadable(name, directory="fonts"):
                 return name, False
+        if name and not face_is_file_name:
+            families = (name, *name.split(",")) if "," in name else (name,)
+            for family in families:
+                if host_face := self._host_fonts.lookup(family):
+                    return self._host_fonts.render_path(host_face, renpy.config), False
         default = getattr(renpy.store.gui, "text_font", None)
         if default and renpy.loadable(default, directory="fonts"):
             return default, True
         return "DejaVuSans.ttf", True
 
-    def list_fonts(self):
+    @cached_property
+    def _host_fonts(self):
+        return HostFonts(self.storage.get_os_name() if self.storage is not None else "")
+
+    def _resource_fonts(self):
         from renpy import exports as renpy
 
         asset_root = self.storage.asset_root
         root = asset_root + "/" if asset_root else ""
-        suffixes = (".ttf", ".otf", ".ttc", ".otc")
         fonts = [name[len(root):] for name in renpy.list_files()
-                 if name.startswith(root) and name.lower().endswith(suffixes)]
+                 if name.startswith(root) and name.lower().endswith(FONT_SUFFIXES)]
         default, _ = self.resolve_text_font("")
-        return sorted(set([default, *fonts]), key=str.casefold)
+        return [default, *fonts]
+
+    def _font_choices(self, include_host=True):
+        resources = {font_key(name): name for name in self._resource_fonts()}
+        host_names = {name for name in self._host_fonts.names() if font_key(name) not in resources
+                      and font_key(name) not in self.plugin_font_faces} if include_host else set()
+        names = sorted((*resources.values(), *host_names), key=str.casefold)
+        return names, host_names
+
+    def list_fonts(self):
+        return self._font_choices()[0]
 
     def select_user_font(self, options):
-        from .font_metrics import system_font_choices
+        from .font_metrics import resource_font_choices, system_font_choices
 
         if self.storage.supports_windows_host() and not options.face_is_file:
             fonts = system_font_choices(options.face, options.flags)
         else:
-            from .font_metrics import resource_font_choices
-
             from renpy import exports as renpy
 
-            fonts = resource_font_choices(self.list_fonts(), options.face, options.flags,
-                                          lambda name: renpy.open_file(name, directory="fonts"))
+            def open_font(name):
+                path, using_fallback = self.resolve_text_font(name, face_is_file_name=True)
+                if using_fallback and path != name:
+                    raise FileNotFoundError(name)
+                return renpy.open_file(path, encoding=False, directory="fonts")
+
+            choices, host_names = self._font_choices(include_host=not options.face_is_file)
+            current = options.face
+            if host_names and (host_face := self._host_fonts.lookup(current.removeprefix("@"))):
+                if host_face.names[0] in host_names:
+                    current = host_face.names[0]
+                    options = replace(options, face=current)
+
+            def host_info(name):
+                if name in host_names:
+                    return self._host_fonts.lookup(name).info
+
+            fonts = resource_font_choices(choices, current, options.flags, open_font, host_info=host_info)
+            if not fonts:
+                # Keep the dialog usable when legacy filters exclude every bundled font.
+                default, _ = self.resolve_text_font("")
+                if renpy.loadable(default, directory="fonts"):
+                    fonts = (default,)
         return self.storage.select_font(options, fonts)
 
     @staticmethod

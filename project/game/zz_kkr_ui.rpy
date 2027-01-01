@@ -831,7 +831,8 @@ screen krkr_legacy_font_select(options, fonts):
     $ px = krkr_ui_px
     use krkr_ui_panel(krkr_legacy_literal(options.caption), Return(None), width=480):
         text krkr_legacy_literal(options.prompt) style "krkr_ui_text" size px(16) substitute False
-        viewport:
+        vpgrid:
+            cols 1
             xfill True
             ysize px(220)
             scrollbars "vertical"
@@ -839,17 +840,16 @@ screen krkr_legacy_font_select(options, fonts):
             vscrollbar_unscrollable "hide"
             mousewheel True
             draggable True
-            vbox:
-                xfill True
-                for face in fonts:
-                    button:
-                        style "krkr_ui_button"
-                        padding (px(8), px(5))
-                        xfill True
-                        alt face
-                        selected (face == selected)
-                        action SetScreenVariable("selected", face)
-                        add krkr_legacy_font_sample(face, face if options.flags & 256 else "", px(15), px(420), options.face_is_file)
+            for face in fonts:
+                button:
+                    style "krkr_ui_button"
+                    padding (px(8), px(4))
+                    xfill True
+                    ysize px(29)
+                    alt face
+                    selected (face == selected)
+                    action SetScreenVariable("selected", face)
+                    add krkr_legacy_font_sample(face, face if options.flags & 256 else "", px(15), px(420), options.face_is_file)
         add krkr_legacy_font_sample(options.sample, selected or options.face, px(18), px(446), options.face_is_file)
         hbox:
             spacing px(8)

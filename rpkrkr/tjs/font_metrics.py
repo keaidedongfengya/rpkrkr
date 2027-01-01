@@ -1,4 +1,4 @@
-"""Windows GDI metrics and bitmap glyphs for KiriKiri's GDI rasterizer."""
+"""Font filters, SFNT metadata, and Windows GDI metrics and glyphs."""
 
 import math
 import sys
@@ -177,9 +177,8 @@ def _resource_font_fields(stream, index):
     return tables, field
 
 
-def _resource_font_info(stream):
+def font_table_info(tables, field):
     """Read only the SFNT tables needed for the legacy font filters."""
-    tables, field = _resource_font_fields(stream, 0)
     monospaced = bool(int.from_bytes(field(b"post", 12, 4), "big"))
     truetype = b"glyf" in tables
     codepages = int.from_bytes(field(b"OS/2", 78, 8), "big")
@@ -195,7 +194,7 @@ def resource_font_typographic_ascent(stream, index=0):
     return (ascent, em) if em > 0 and ascent > 0 else None
 
 
-def resource_font_choices(fonts, current, flags, open_font):
+def resource_font_choices(fonts, current, flags, open_font, *, host_info=None):
     fixed = _font_flag(flags, "FixedPitch")
     truetype = _font_flag(flags, "TrueTypeOnly")
     same_charset = _font_flag(flags, "SameCharSet")
@@ -209,9 +208,12 @@ def resource_font_choices(fonts, current, flags, open_font):
 
     infos = {}
     for name in candidates:
+        if host_info is not None and (info := host_info(name)) is not None:
+            infos[name] = info
+            continue
         try:
             with open_font(name) as stream:
-                infos[name] = _resource_font_info(stream)
+                infos[name] = font_table_info(*_resource_font_fields(stream, 0))
         except (OSError, ValueError, StructError):
             continue
     charset = infos.get(current, (False, False, 0, False))[2]
