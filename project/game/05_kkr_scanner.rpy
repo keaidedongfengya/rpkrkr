@@ -624,6 +624,8 @@ init -10 python:
 
     def krkr_release_stale_waits():
         """Release waits whose timers or sound buffers can no longer signal completion."""
+        if krkr_state.get("modal_window") is not None:
+            return 0
         try:
             co = krkr_active_conductor()
             if co is None:
@@ -684,6 +686,13 @@ init -10 python:
 
     def krkr_step():
         """Advance the conductor and report whether it is still running."""
+        if krkr_state.get("modal_window") is not None:
+            # showModal can be called while the conductor is evaluating a tag.
+            # Its nested interaction pumps normal events, but elapsed dialog
+            # time must never trip the conductor's recovery or fallback timer.
+            krkr_state["_inproc_since"] = 0.0
+            krkr_state["_wait_empty_since"] = 0.0
+            return False
         import time as _t
         conductor = krkr_active_conductor()
         # Clear the processing flag if a failed callback left it set.
