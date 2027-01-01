@@ -24,6 +24,9 @@ See PLUGIN-DEVELOPMENT.md for a quick start, API reference, and
 cross-platform guidance. To work on a native component, use the
 corresponding build script in tools/ and the toolchain for the target platform.
 
+The bundled MIDI SoundFont is in rpkrkr/assets/. Its editable SF2 source,
+upstream license, and conversion notes are in third_party/soundfont/.
+
 MANIFEST.sha256 lists the checksums of the files in the source ZIP.
 Original rpkrkr code and documentation are released under the MIT
 License. See LICENSE. Bundled components retain their own licenses
