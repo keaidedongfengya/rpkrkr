@@ -1043,11 +1043,12 @@ init -9 python:
                     result.append(dict(entry, bitmap_image=None, storage="", rect=None))
             return result
 
-        def _ordered_entries(self, entries):
+        def _ordered_entries(self, entries, page=None):
             entries = list(entries)
-            fore = self.kag.get("fore") if self.kag is not None else None
-            if fore is not None:
-                entries.sort(key=lambda entry: self._page_draw_order(entry.get("layer"), fore))
+            if page is None and self.kag is not None:
+                page = self.kag.get("fore")
+            if page not in (None, NULL):
+                entries.sort(key=lambda entry: self._page_draw_order(entry.get("layer"), page))
             return self.backend.order_layers(entries, lambda entry: entry.get("layer"))
 
         def _draw_entries(self, rv, entries, alpha, width, height, st, at, *, live=False, canvas=False,
@@ -1362,11 +1363,19 @@ init -9 python:
             return True
 
         def _is_page_transition(self, src, dst):
-            if self.kag is None:
+            if self.kag is None or src in (None, NULL) or dst in (None, NULL):
                 return False
             fore, back = self.kag.get("fore"), self.kag.get("back")
             return (fore not in (None, NULL) and back not in (None, NULL)
                     and dst is fore.get("base") and src is back.get("base"))
+
+        def _page_exchange_hook(self, dst, src):
+            interp = self.backend.interp
+            if interp is not None and self._is_page_transition(src, dst):
+                if hasattr(interp.get_member(self.kag, "exchangeForeBack"), "call"):
+                    hook = dst.get("atEndOfTransition")
+                    if hasattr(hook, "call"):
+                        return hook
 
         def _freeze_entry(self, layer, layout, origin, clip, parent_alpha=None):
             entry = self.backend.loaded.get(id(layout), {})
@@ -1428,7 +1437,29 @@ init -9 python:
                     out.append(self._freeze_entry(layer, layout, origin, layer_clip(layout, origin), parent_alpha))
             return out
 
-        def _capture_transition_entries(self, root, origin, bounds, parent_alpha=1.0, *, opaque_root=False):
+        def _capture_page_destination(self, old_entries, dst, src):
+            """Capture the incoming page in the outgoing page's slot."""
+            entries = [entry for entry in old_entries
+                       if not self._in_transition_tree(entry["layer"], dst)]
+            if not self._visible_in_snapshot(dst, {}):
+                return entries
+
+            x, y = self._layer_origin(dst)
+            bounds = (x, y, x + int(src.get("width") or 0), y + int(src.get("height") or 0))
+            parent = dst.get("parent")
+            if parent not in (None, NULL):
+                left, top, right, bottom = layer_clip(parent, self._layer_origin(parent))
+                bounds = (max(bounds[0], left), max(bounds[1], top),
+                          min(bounds[2], right), min(bounds[3], bottom))
+            alpha = layer_parent_alpha(dst)
+            if alpha and bounds[0] < bounds[2] and bounds[1] < bounds[3]:
+                # KAG can hide back.base itself. Its children's own visibility
+                # still controls what becomes visible after the page swap.
+                entries.extend(self._capture_transition_entries(src, (x, y), bounds, alpha, exclude=dst))
+            return entries
+
+        def _capture_transition_entries(self, root, origin, bounds, parent_alpha=1.0, *,
+                                        opaque_root=False, exclude=None):
             entries = []
 
             def visit(layer, x, y, clip, alpha):
@@ -1438,7 +1469,7 @@ init -9 python:
                     if not alpha:
                         return
                 for child in getattr(layer.get("children"), "items", ()):
-                    if child.invalid or not child.get("visible"):
+                    if child is exclude or child.invalid or not child.get("visible"):
                         continue
                     left, top = x + int(child.get("left") or 0), y + int(child.get("top") or 0)
                     bounds = (max(left, clip[0]), max(top, clip[1]),
@@ -1702,10 +1733,14 @@ init -9 python:
             if self._trans_dst is not None and self._trans_src is not None:
                 layouts[self._trans_dst] = self._trans_src
             plugin = (opts or {}).get("plugin_transition")
+            page_swap = (self._trans_with_children
+                         and self._page_exchange_hook(self._trans_dst, self._trans_src) is not None)
             subtree_frames = (self._subtree_transition_frames(old_entries, self._trans_dst, self._trans_src)
                               if plugin is None and self._native_subtree_transition(self._trans_dst, self._trans_src)
                               else None)
-            if subtree_frames is None:
+            if page_swap:
+                new_entries = self._capture_page_destination(old_entries, self._trans_dst, self._trans_src)
+            elif subtree_frames is None:
                 new_entries = self._capture_entries(layouts)
             else:
                 old_entries, new_entries = subtree_frames
@@ -1723,8 +1758,10 @@ init -9 python:
             if self._trans_static is None and plugin is None and subtree_frames is None:
                 old_entries = self._blend_snapshot_layers(old_entries)
                 new_entries = self._blend_snapshot_layers(new_entries)
+            if page_swap:
+                new_entries = self._ordered_entries(new_entries, self.kag.get("back"))
             self._trans_old = KAGSnapshot(self, old_entries, presorted=subtree_frames is not None)
-            self._trans_new = KAGSnapshot(self, new_entries, presorted=subtree_frames is not None)
+            self._trans_new = KAGSnapshot(self, new_entries, presorted=page_swap or subtree_frames is not None)
             self._prune_bitmap_images({
                 entry["bitmap_image"]
                 for snapshot in (self._trans_old, self._trans_new, self._trans_static)
@@ -1951,9 +1988,7 @@ init -9 python:
                 return
             # KAG's full-page completion hook expects the native layer trees
             # to have exchanged slots. A copy leaves ongoing draws on the back page.
-            page_candidate = (interp is not None and with_children and self._is_page_transition(src, layer)
-                              and hasattr(interp.get_member(self.kag, "exchangeForeBack"), "call"))
-            cb = layer.get("atEndOfTransition") if page_candidate else None
+            cb = self._page_exchange_hook(layer, src) if with_children else None
 
             def exchange_trees():
                 if not exchange_layer_subtrees(self.kag, layer, src):
@@ -1967,7 +2002,7 @@ init -9 python:
                     self._commit_transition(src, layer)
                 self._assign_transition_layers(pairs)
 
-            page_swap = hasattr(cb, "call") and exchange_trees()
+            page_swap = cb is not None and exchange_trees()
             if not page_swap:
                 copy_layers()
                 cb = layer.get("atEndOfTransition") if interp is not None else None

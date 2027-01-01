@@ -755,6 +755,7 @@ class RenpyBackend(Backend):
         self._physical_keys = {}
         self._krkr_script_cursor_visible = True
         self._krkr_menu_cursor_active = False
+        self.legacy_dialog_active = False
 
     def _renpy(self):
         from renpy import exports
@@ -823,8 +824,13 @@ class RenpyBackend(Backend):
         renpy = self._renpy()
         if not renpy.has_screen(screen):
             return None
-        result = renpy.invoke_in_new_context(renpy.call_screen, screen, _clear_layers=False,
-                                             _with_none=False, **kwargs)
+        previous = self.legacy_dialog_active
+        self.legacy_dialog_active = True
+        try:
+            result = renpy.invoke_in_new_context(renpy.call_screen, screen, _clear_layers=False,
+                                                 _with_none=False, **kwargs)
+        finally:
+            self.legacy_dialog_active = previous
         return result if isinstance(result, str) else None
 
     def input_string(self, options):

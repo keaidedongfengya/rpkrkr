@@ -182,7 +182,10 @@ def exchange_layer_subtrees(window, first, second):
     first_slot, second_slot = slot(first), slot(second)
     if first_slot is None or second_slot is None:
         return False
-    primary = _window_primary_layer(window)
+    tree = bitmap_layer_tree(window)
+    # A KAG page can be nested beneath a separate window root. Only exchange
+    # the actual window root when it occupies one of the exchanged slots.
+    primary = tree.primary if tree is not None else window.get("_primary_layer")
     first_branch, second_branch = branch(first, second), branch(second, first)
     for layer in (first, second, first_branch, second_branch):
         if layer in (None, NULL):
@@ -219,7 +222,6 @@ def exchange_layer_subtrees(window, first, second):
         attach(second_branch, first, 0, False, None, append=True)
     if primary is first or primary is second:
         replacement = second if primary is first else first
-        tree = bitmap_layer_tree(window)
         if tree is None:
             window.set("_primary_layer", replacement)
         else:

@@ -793,6 +793,11 @@ init -10 python:
         """Advance the runtime from the game screen's repeating timer."""
         backend = krkr_state.get("backend")
         if backend is not None:
+            # A blocking host dialog runs an inner interaction while the TJS
+            # call is still on the stack. Leave timers and runaway recovery
+            # suspended until the dialog returns.
+            if backend.storage.legacy_dialog_active:
+                return
             backend.run_pending()
         # Commit transitions and notify KAG outside the render callback.
         root = krkr_render_root
@@ -914,8 +919,10 @@ init -10 python:
             pass
 
     def krkr_periodic():
-        krkr_state["ticks"] = krkr_state.get("ticks", 0) + 1
         backend = krkr_state.get("backend")
+        if backend is not None and backend.storage.legacy_dialog_active:
+            return
+        krkr_state["ticks"] = krkr_state.get("ticks", 0) + 1
         if backend is None:
             return
         _watchdog(backend)
