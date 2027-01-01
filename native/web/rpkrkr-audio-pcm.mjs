@@ -1,4 +1,5 @@
 const MAX_VOCODER_BUFFER_BYTES = 32 * 1024 * 1024;
+const MAX_MIDI_BANK_BYTES = 128 * 1024 * 1024;
 
 function toBase64(bytes) {
     if (bytes.toBase64) return bytes.toBase64();
@@ -102,7 +103,7 @@ export async function initialize() {
                 throw new Error("The MIDI synthesizer is unavailable");
             const bankSize = fs.stat(bank).size;
             const eventSize = fs.stat(events).size;
-            if (bankSize <= 0 || bankSize > 16 * 1024 * 1024 || eventSize % 8
+            if (bankSize <= 0 || bankSize > MAX_MIDI_BANK_BYTES || eventSize % 8
                     || eventSize > (200000 + 16384) * 8
                     || !Number.isInteger(frames) || frames <= 0 || frames > 600 * 32000)
                 throw new Error("Invalid MIDI synthesizer input");

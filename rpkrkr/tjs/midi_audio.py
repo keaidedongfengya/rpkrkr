@@ -1,11 +1,14 @@
 """Render Standard MIDI Files to stereo WAV using the rpkrkr PCM backend."""
 
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
+from shutil import copyfileobj
 from struct import Struct, unpack_from
 import sys
 from tempfile import TemporaryDirectory
 import wave
+from zipfile import ZipFile
 
 from .compressed_pcm import _native_library, _WebAPI
 
@@ -16,8 +19,9 @@ MAX_FILE_BYTES = 4 * 1024 * 1024
 MAX_INIT_BYTES = 16384
 MAX_FRAMES = 600 * RATE
 MAX_EVENTS = 200_000
-BANK_NAME = "FluidR3Mono_GM.sf3"
-MAX_BANK_BYTES = 16 * 1024 * 1024
+BANK_NAME = "FluidR3Mono_GM2.SF2.zip"
+BANK_MEMBER = "FluidR3Mono_GM2.SF2"
+MAX_BANK_BYTES = 128 * 1024 * 1024
 _EVENT = Struct("<IBBBx")
 
 
@@ -197,10 +201,16 @@ def midi_packet(data, initial=b""):
     return b"".join(_EVENT.pack(*event) for event in events), frame
 
 
+@contextmanager
 def _soundfont():
     from renpy.exports import open_file
     with open_file("python-packages/rpkrkr/assets/" + BANK_NAME, encoding=False) as stream:
-        return stream.read(MAX_BANK_BYTES + 1)
+        with ZipFile(stream) as archive:
+            entry = archive.getinfo(BANK_MEMBER)
+            if not 0 < entry.file_size <= MAX_BANK_BYTES:
+                raise ValueError("MIDI SoundFont exceeds the playback limit")
+            with archive.open(entry) as bank:
+                yield bank
 
 
 def _native_render(bank, events, frames):
@@ -225,7 +235,8 @@ def _web_render(bank, events, frames):
         raise OSError("the Web MIDI synthesizer is unavailable")
     with TemporaryDirectory(prefix="rpkrkr-midi-") as directory:
         font, packet, output = (Path(directory) / name for name in ("bank.sf2", "events", "output.pcm"))
-        font.write_bytes(bank)
+        with font.open("wb") as stream:
+            copyfileobj(bank, stream, 1024 * 1024)
         packet.write_bytes(events)
         _WebAPI(emscripten).call("midi_render", str(font), str(packet), frames, str(output))
         return output.read_bytes()
@@ -233,11 +244,11 @@ def _web_render(bank, events, frames):
 
 def render_midi(data, initial=b""):
     events, frames = midi_packet(data, initial)
-    bank = _soundfont()
-    if len(bank) > MAX_BANK_BYTES:
-        raise ValueError("MIDI SoundFont exceeds the playback limit")
-    render = _web_render if sys.platform == "emscripten" else _native_render
-    pcm = render(bank, events, frames)
+    with _soundfont() as bank:
+        if sys.platform == "emscripten":
+            pcm = _web_render(bank, events, frames)
+        else:
+            pcm = _native_render(bank.read(), events, frames)
     if len(pcm) != frames * 4:
         raise OSError("incomplete MIDI synthesizer output")
     with BytesIO() as output:

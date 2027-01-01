@@ -72,6 +72,8 @@ static int midi_decode_vorbis(const unsigned char *first, const unsigned char *l
 #define TSF_NO_STDIO
 #define TSF_DECODE_VORBIS midi_decode_vorbis
 #define TSF_LAZY_SF3
+/* The caller's bank remains alive until tsf_close at the end of this render. */
+#define TSF_BORROW_SF2_PCM
 #define TSF_IMPLEMENTATION
 #include "tsf.h"
 

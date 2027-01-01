@@ -331,6 +331,9 @@ struct tsf
 {
 	struct tsf_preset* presets;
 	float* fontSamples;
+	#ifdef TSF_BORROW_SF2_PCM
+	const tsf_u8* sf2Pcm;
+	#endif
 	#ifdef TSF_LAZY_SF3
 	const tsf_u8* sf3Data;
 	struct tsf_hydra_shdr* sf3Headers;
@@ -376,7 +379,8 @@ TSFDEF tsf* tsf_load_filename(const char* filename)
 
 struct tsf_stream_memory { const char* buffer; unsigned int total, pos; };
 static int tsf_stream_memory_read(struct tsf_stream_memory* m, void* ptr, unsigned int size) { if (size > m->total - m->pos) size = m->total - m->pos; TSF_MEMCPY(ptr, m->buffer+m->pos, size); m->pos += size; return size; }
-static int tsf_stream_memory_skip(struct tsf_stream_memory* m, unsigned int count) { if (m->pos + count > m->total) return 0; m->pos += count; return 1; }
+static int tsf_stream_memory_skip(struct tsf_stream_memory* m, unsigned int count) { if (count > m->total - m->pos) return 0; m->pos += count; return 1; }
+static tsf* tsf_load_stream(struct tsf_stream* stream, struct tsf_stream_memory* memory);
 TSFDEF tsf* tsf_load_memory(const void* buffer, int size)
 {
 	struct tsf_stream stream = { TSF_NULL, (int(*)(void*,void*,unsigned int))&tsf_stream_memory_read, (int(*)(void*,unsigned int))&tsf_stream_memory_skip };
@@ -384,7 +388,7 @@ TSFDEF tsf* tsf_load_memory(const void* buffer, int size)
 	f.buffer = (const char*)buffer;
 	f.total = size;
 	stream.data = &f;
-	return tsf_load(&stream);
+	return tsf_load_stream(&stream, &f);
 }
 
 enum { TSF_LOOPMODE_NONE, TSF_LOOPMODE_CONTINUOUS, TSF_LOOPMODE_SUSTAIN };
@@ -1290,10 +1294,33 @@ static void tsf_voice_calcpitchratio(struct tsf_voice* v, float pitchShift, floa
 	v->pitchOutputFactor = v->region->sample_rate / (tsf_timecents2Secsd(v->region->pitch_keycenter * 100.0) * outSampleRate);
 }
 
+#ifdef TSF_BORROW_SF2_PCM
+static float tsf_sf2_sample(const tsf_u8* pcm, unsigned int i)
+{
+	int n = pcm[2 * i] | (pcm[2 * i + 1] << 8);
+	return (float)((n - (n & 0x8000 ? 0x10000 : 0)) / 32767.0);
+}
+
+static int tsf_sf2_has_pcm(const struct tsf_hydra* hydra)
+{
+	int i;
+	if (hydra->shdrNum < 2) return 0;
+	for (i = 0; i < hydra->shdrNum - 1; i++)
+		if (hydra->shdrs[i].sampleType & 0x30) return 0;
+	return 1;
+}
+#endif
+
 static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, int numSamples)
 {
 	struct tsf_region* region = v->region;
 	float* input = f->fontSamples;
+	#ifdef TSF_BORROW_SF2_PCM
+	const tsf_u8* pcm = f->sf2Pcm;
+	#define TSF_SAMPLE(i) (pcm ? tsf_sf2_sample(pcm, (i)) : input[(i)])
+	#else
+	#define TSF_SAMPLE(i) input[(i)]
+	#endif
 	float* outL = outputBuffer;
 	float* outR = (f->outputmode == TSF_STEREO_UNWEAVED ? outL + numSamples : TSF_NULL);
 
@@ -1365,7 +1392,7 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 					unsigned int pos = (unsigned int)tmpSourceSamplePosition, nextPos = (pos >= tmpLoopEnd && isLooping ? tmpLoopStart : pos + 1);
 
 					// Simple linear interpolation.
-					float alpha = (float)(tmpSourceSamplePosition - pos), val = (input[pos] * (1.0f - alpha) + input[nextPos] * alpha);
+					float alpha = (float)(tmpSourceSamplePosition - pos), val = (TSF_SAMPLE(pos) * (1.0f - alpha) + TSF_SAMPLE(nextPos) * alpha);
 
 					// Low-pass filter.
 					if (tmpLowpass.active) val = tsf_voice_lowpass_process(&tmpLowpass, val);
@@ -1386,7 +1413,7 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 					unsigned int pos = (unsigned int)tmpSourceSamplePosition, nextPos = (pos >= tmpLoopEnd && isLooping ? tmpLoopStart : pos + 1);
 
 					// Simple linear interpolation.
-					float alpha = (float)(tmpSourceSamplePosition - pos), val = (input[pos] * (1.0f - alpha) + input[nextPos] * alpha);
+					float alpha = (float)(tmpSourceSamplePosition - pos), val = (TSF_SAMPLE(pos) * (1.0f - alpha) + TSF_SAMPLE(nextPos) * alpha);
 
 					// Low-pass filter.
 					if (tmpLowpass.active) val = tsf_voice_lowpass_process(&tmpLowpass, val);
@@ -1406,7 +1433,7 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 					unsigned int pos = (unsigned int)tmpSourceSamplePosition, nextPos = (pos >= tmpLoopEnd && isLooping ? tmpLoopStart : pos + 1);
 
 					// Simple linear interpolation.
-					float alpha = (float)(tmpSourceSamplePosition - pos), val = (input[pos] * (1.0f - alpha) + input[nextPos] * alpha);
+					float alpha = (float)(tmpSourceSamplePosition - pos), val = (TSF_SAMPLE(pos) * (1.0f - alpha) + TSF_SAMPLE(nextPos) * alpha);
 
 					// Low-pass filter.
 					if (tmpLowpass.active) val = tsf_voice_lowpass_process(&tmpLowpass, val);
@@ -1429,9 +1456,10 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 
 	v->sourceSamplePosition = tmpSourceSamplePosition;
 	if (tmpLowpass.active || dynamicLowpass) v->lowpass = tmpLowpass;
+	#undef TSF_SAMPLE
 }
 
-TSFDEF tsf* tsf_load(struct tsf_stream* stream)
+static tsf* tsf_load_stream(struct tsf_stream* stream, struct tsf_stream_memory* memory)
 {
 	tsf* res = TSF_NULL;
 	struct tsf_riffchunk chunkHead;
@@ -1440,6 +1468,10 @@ TSFDEF tsf* tsf_load(struct tsf_stream* stream)
 	void* rawBuffer = TSF_NULL;
 	float* floatBuffer = TSF_NULL;
 	tsf_u32 smplCount = 0;
+	const tsf_u8* pcm = TSF_NULL;
+	#ifndef TSF_BORROW_SF2_PCM
+	(void)memory;
+	#endif
 
 	if (!tsf_riffchunk_read(TSF_NULL, &chunkHead, stream) || !TSF_FourCCEquals(chunkHead.id, "sfbk"))
 	{
@@ -1485,8 +1517,18 @@ TSFDEF tsf* tsf_load(struct tsf_stream* stream)
 						#ifdef TSF_HAS_VORBIS
 						|| TSF_FourCCEquals(chunk.id, "smpo")
 						#endif
-					) && !rawBuffer && !floatBuffer && chunk.size >= sizeof(short))
+					) && !rawBuffer && !floatBuffer && !pcm && chunk.size >= sizeof(short))
 				{
+					#ifdef TSF_BORROW_SF2_PCM
+					if (memory && TSF_FourCCEquals(chunk.id, "smpl") && !(chunk.size & 1))
+					{
+						if (chunk.size > memory->total - memory->pos) goto out_of_memory;
+						pcm = (const tsf_u8*)memory->buffer + memory->pos;
+						smplCount = chunk.size;
+						memory->pos += chunk.size;
+						continue;
+					}
+					#endif
 					if (!tsf_load_samples(&rawBuffer, &floatBuffer, &smplCount, &chunk, stream)) goto out_of_memory;
 				}
 				else stream->skip(stream->data, chunk.size);
@@ -1498,7 +1540,7 @@ TSFDEF tsf* tsf_load(struct tsf_stream* stream)
 	{
 		//if (e) *e = TSF_INVALID_INCOMPLETE;
 	}
-	else if (!rawBuffer && !floatBuffer)
+	else if (!rawBuffer && !floatBuffer && !pcm)
 	{
 		//if (e) *e = TSF_INVALID_NOSAMPLEDATA;
 	}
@@ -1507,12 +1549,27 @@ TSFDEF tsf* tsf_load(struct tsf_stream* stream)
 		res = (tsf*)TSF_MALLOC(sizeof(tsf));
 		if (!res) goto out_of_memory;
 		TSF_MEMSET(res, 0, sizeof(tsf));
+		#ifdef TSF_BORROW_SF2_PCM
+		if (pcm && tsf_sf2_has_pcm(&hydra))
+		{
+			res->sf2Pcm = pcm;
+			smplCount /= 2;
+		}
+		else if (pcm)
+		{
+			// Compressed or mixed banks still use the existing decoding path.
+			rawBuffer = TSF_MALLOC(smplCount);
+			if (!rawBuffer) goto out_of_memory;
+			TSF_MEMCPY(rawBuffer, pcm, smplCount);
+			pcm = TSF_NULL;
+		}
+		#endif
 		#ifdef TSF_LAZY_SF3
-		if (!floatBuffer && tsf_sf3_all_compressed(&hydra)) res->sf3Data = (const tsf_u8*)rawBuffer;
+		if (!pcm && !floatBuffer && tsf_sf3_all_compressed(&hydra)) res->sf3Data = (const tsf_u8*)rawBuffer;
 		else
 		#endif
 		#ifdef TSF_HAS_VORBIS
-		if (!floatBuffer && !tsf_decode_sf3_samples(rawBuffer, &floatBuffer, &smplCount, &hydra)) goto out_of_memory;
+		if (!pcm && !floatBuffer && !tsf_decode_sf3_samples(rawBuffer, &floatBuffer, &smplCount, &hydra)) goto out_of_memory;
 		#endif
 		if (!tsf_load_presets(res, &hydra, smplCount)) goto out_of_memory;
 		res->outSampleRate = 44100.0f;
@@ -1540,6 +1597,11 @@ TSFDEF tsf* tsf_load(struct tsf_stream* stream)
 	TSF_FREE(hydra.imods); TSF_FREE(hydra.igens); TSF_FREE(hydra.shdrs);
 	TSF_FREE(rawBuffer);   TSF_FREE(floatBuffer);
 	return res;
+}
+
+TSFDEF tsf* tsf_load(struct tsf_stream* stream)
+{
+	return tsf_load_stream(stream, TSF_NULL);
 }
 
 TSFDEF tsf* tsf_copy(tsf* f)
